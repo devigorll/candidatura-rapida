@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import AlternarTema from "./componentes/AlternarTema";
+import { Logo, Simbolo } from "./componentes/Marca";
+import {
+  Alerta, Check, Copiar, Dica, Download, Email, Envio, Externo, Fechar, Imagem, Mensagem, Relogio,
+} from "./componentes/Icones";
 
 const MAX_LADO = 1600;
 
@@ -53,10 +58,20 @@ function BotaoCopiar({ texto, rotulo = "Copiar" }) {
         } catch {}
       }}
     >
-      {ok ? "Copiado ✓" : rotulo}
+      {ok ? <Check tamanho={15} /> : <Copiar tamanho={15} />}
+      {ok ? "Copiado" : rotulo}
     </button>
   );
 }
+
+function saudacaoDoMomento(d = new Date()) {
+  const h = d.getHours();
+  if (h >= 5 && h < 12) return "Bom dia";
+  if (h >= 12 && h < 18) return "Boa tarde";
+  return "Boa noite";
+}
+
+const ROTULO_COMPAT = { alta: "alta", media: "média", baixa: "baixa" };
 
 function corCompat(n) {
   if (n >= 75) return "alta";
@@ -75,12 +90,28 @@ export default function Home() {
   const [senha, setSenha] = useState("");
   const [pedirSenha, setPedirSenha] = useState(false);
   const [arrastando, setArrastando] = useState(false);
+  const [boasVindas, setBoasVindas] = useState(null);
   const inputArquivo = useRef(null);
 
   useEffect(() => {
     setHistorico(lerLocal("cr_historico", []));
     setSenha(lerLocal("cr_senha", ""));
+    // Calculado no navegador para usar o horário local do Igor.
+    const agora = new Date();
+    setBoasVindas({
+      saudacao: saudacaoDoMomento(agora),
+      data: agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }),
+    });
   }, []);
+
+  const indicadores = useMemo(() => {
+    if (!historico.length) return null;
+    const semanaAtras = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const daSemana = historico.filter((h) => new Date(h.quando).getTime() >= semanaAtras).length;
+    const notas = historico.map((h) => Number(h.compatibilidade)).filter((n) => Number.isFinite(n));
+    const media = notas.length ? Math.round(notas.reduce((a, b) => a + b, 0) / notas.length) : null;
+    return { total: historico.length, daSemana, media };
+  }, [historico]);
 
   async function adicionarArquivos(lista) {
     const arquivos = Array.from(lista).filter((f) => f.type.startsWith("image/"));
@@ -158,17 +189,43 @@ export default function Home() {
 
   return (
     <main className="container">
-      <header className="topo">
-        <div className="logo">⚡</div>
-        <div>
-          <h1>Candidatura Rápida</h1>
-          <p className="sub">Cole a vaga ou a foto do grupo. A IA escolhe o currículo certo e escreve a mensagem.</p>
-        </div>
+      <nav className="barra">
+        <Logo />
+        <AlternarTema />
+      </nav>
+
+      <header className={`boas-vindas ${boasVindas ? "pronto" : ""}`}>
+        <p className="data">{boasVindas?.data || " "}</p>
+        <h1>{boasVindas ? `${boasVindas.saudacao}, Igor.` : "Olá, Igor."}</h1>
+        <p className="sub">
+          {historico.length ? "Bem-vindo de volta. Qual é a candidatura de hoje?" : "Vamos acompanhar suas oportunidades? Cole a primeira vaga abaixo."}
+        </p>
       </header>
 
+      {indicadores && (
+        <section className="progresso" aria-label="Seu progresso">
+          <p className="progresso-titulo">Seu progresso em um só lugar</p>
+          <div className="indicadores">
+            <div className="indicador">
+              <strong>{indicadores.total}</strong>
+              <span>{indicadores.total === 1 ? "vaga analisada" : "vagas analisadas"}</span>
+            </div>
+            <div className="indicador">
+              <strong>{indicadores.daSemana}</strong>
+              <span>nos últimos 7 dias</span>
+            </div>
+            <div className="indicador">
+              <strong>{indicadores.media !== null ? `${indicadores.media}%` : "—"}</strong>
+              <span>compatibilidade média</span>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="card">
-        <label className="rotulo">Descrição da vaga</label>
+        <label className="rotulo" htmlFor="vaga">Descrição da vaga</label>
         <textarea
+          id="vaga"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           placeholder="Cole aqui o texto da vaga (do WhatsApp, LinkedIn, Instagram...)"
@@ -177,7 +234,15 @@ export default function Home() {
 
         <div
           className={`drop ${arrastando ? "ativo" : ""}`}
+          role="button"
+          tabIndex={0}
           onClick={() => inputArquivo.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              inputArquivo.current?.click();
+            }
+          }}
           onDragOver={(e) => {
             e.preventDefault();
             setArrastando(true);
@@ -200,7 +265,8 @@ export default function Home() {
               e.target.value = "";
             }}
           />
-          <span>📷 Arraste a foto da vaga, clique para escolher ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span>
+          <Imagem />
+          <span>Arraste a foto da vaga, clique para escolher ou cole com <kbd>Ctrl</kbd>+<kbd>V</kbd></span>
         </div>
 
         {imagens.length > 0 && (
@@ -209,7 +275,7 @@ export default function Home() {
               <div key={i} className="mini">
                 <img src={img.preview} alt={img.nome} />
                 <button onClick={() => setImagens((a) => a.filter((_, j) => j !== i))} aria-label="Remover">
-                  ×
+                  <Fechar tamanho={12} strokeWidth="2.5" />
                 </button>
               </div>
             ))}
@@ -217,13 +283,13 @@ export default function Home() {
         )}
 
         <div className="linha">
-          <div className="seg">
+          <div className="seg" role="group" aria-label="Currículo">
             {[
               ["auto", "Automático"],
               ["ti", "TI / Dados"],
               ["admin", "Administrativo"],
             ].map(([v, r]) => (
-              <button key={v} className={area === v ? "on" : ""} onClick={() => setArea(v)}>
+              <button key={v} className={area === v ? "on" : ""} aria-pressed={area === v} onClick={() => setArea(v)}>
                 {r}
               </button>
             ))}
@@ -243,6 +309,7 @@ export default function Home() {
             <input
               type="password"
               placeholder="Senha de acesso"
+              aria-label="Senha de acesso"
               value={senha}
               onChange={(e) => {
                 setSenha(e.target.value);
@@ -251,13 +318,18 @@ export default function Home() {
             />
           </div>
         )}
-        {erro && <p className="erro">{erro}</p>}
+        {erro && (
+          <p className="erro" role="alert">
+            <Alerta tamanho={16} />
+            <span>{erro}</span>
+          </p>
+        )}
       </section>
 
       {carregando && (
-        <section className="card carregando">
+        <section className="card carregando" aria-live="polite">
           <div className="spinner" />
-          <p>Lendo a vaga, escolhendo o currículo e escrevendo a mensagem…</p>
+          <p>Lendo a vaga e escolhendo o melhor currículo para você…</p>
         </section>
       )}
 
@@ -274,18 +346,21 @@ export default function Home() {
               </div>
               <div className={`compat ${corCompat(res.compatibilidade)}`}>
                 <strong>{res.compatibilidade}%</strong>
-                <span>compatível</span>
+                <span>com o seu perfil · {ROTULO_COMPAT[corCompat(res.compatibilidade)]}</span>
+                <div className="medidor" aria-hidden="true">
+                  <i style={{ width: `${Math.max(0, Math.min(100, Number(res.compatibilidade) || 0))}%` }} />
+                </div>
               </div>
             </div>
             <p>{res.resumo_vaga}</p>
 
             <div className="grade">
               <div>
-                <h3>✅ Pontos fortes</h3>
+                <h3><Check tamanho={16} /> Onde você se destaca</h3>
                 <ul>{res.pontos_fortes.map((p, i) => <li key={i}>{p}</li>)}</ul>
               </div>
               <div>
-                <h3>⚠️ Lacunas</h3>
+                <h3><Alerta tamanho={16} /> Pontos de atenção</h3>
                 {res.lacunas.length ? (
                   <ul>{res.lacunas.map((p, i) => <li key={i}>{p}</li>)}</ul>
                 ) : (
@@ -296,7 +371,7 @@ export default function Home() {
 
             <div className="envio">
               <div>
-                <h3>📨 Como se candidatar</h3>
+                <h3><Envio tamanho={16} /> Como se candidatar</h3>
                 <p>
                   {[
                     c?.recrutador && <strong key="r">{c.recrutador}</strong>,
@@ -312,18 +387,18 @@ export default function Home() {
                 </p>
               </div>
               <a className="btn btn-pri" href={res.curriculo.arquivo} download>
-                ⬇ Currículo {res.curriculo.nome}
+                <Download tamanho={15} /> Currículo {res.curriculo.nome}
               </a>
             </div>
           </section>
 
           <section className="card">
             <div className="card-topo">
-              <h3>💬 Mensagem para WhatsApp</h3>
+              <h3><Mensagem tamanho={16} /> Mensagem para WhatsApp</h3>
               <div className="acoes">
                 <BotaoCopiar texto={res.mensagem_whatsapp} />
                 <a className="btn btn-whats" href={linkWhats} target="_blank" rel="noreferrer">
-                  Abrir no WhatsApp
+                  <Externo tamanho={15} /> Abrir no WhatsApp
                 </a>
               </div>
             </div>
@@ -332,12 +407,12 @@ export default function Home() {
 
           <section className="card">
             <div className="card-topo">
-              <h3>✉️ E-mail</h3>
+              <h3><Email tamanho={16} /> E-mail</h3>
               <div className="acoes">
                 <BotaoCopiar texto={res.email_assunto} rotulo="Copiar assunto" />
                 <BotaoCopiar texto={res.email_corpo} rotulo="Copiar texto" />
                 <a className="btn btn-pri" href={linkEmail}>
-                  Abrir no e-mail
+                  <Externo tamanho={15} /> Abrir no e-mail
                 </a>
               </div>
             </div>
@@ -349,7 +424,7 @@ export default function Home() {
 
           {res.dicas?.length > 0 && (
             <section className="card">
-              <h3>💡 Antes de enviar</h3>
+              <h3><Dica tamanho={16} /> Antes de você enviar</h3>
               <ul>{res.dicas.map((d, i) => <li key={i}>{d}</li>)}</ul>
               <p className="uso">
                 {res.uso.modelo} · {res.uso.tokens_entrada.toLocaleString("pt-BR")} tokens de entrada ·{" "}
@@ -363,7 +438,7 @@ export default function Home() {
       {historico.length > 0 && (
         <section className="card">
           <div className="card-topo">
-            <h3>🕘 Últimas vagas</h3>
+            <h3><Relogio tamanho={16} /> Suas últimas vagas</h3>
             <button
               className="btn btn-sec"
               onClick={() => {
@@ -375,19 +450,30 @@ export default function Home() {
             </button>
           </div>
           <ul className="historico">
-            {historico.map((h, i) => (
-              <li key={i} onClick={() => { setRes(h); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                <span className={`tag ${h.area}`}>{h.area === "ti" ? "TI" : "ADM"}</span>
-                <span className="h-cargo">{h.cargo}</span>
-                <span className="sub">{h.empresa}</span>
-                <span className="h-data">{new Date(h.quando).toLocaleDateString("pt-BR")}</span>
-              </li>
-            ))}
+            {historico.map((h, i) => {
+              const abrir = () => { setRes(h); window.scrollTo({ top: 0, behavior: "smooth" }); };
+              return (
+                <li
+                  key={i}
+                  tabIndex={0}
+                  onClick={abrir}
+                  onKeyDown={(e) => { if (e.key === "Enter") abrir(); }}
+                >
+                  <span className={`tag ${h.area}`}>{h.area === "ti" ? "TI" : "ADM"}</span>
+                  <span className="h-cargo">{h.cargo}</span>
+                  <span className="sub">{h.empresa}</span>
+                  <span className="h-data">{new Date(h.quando).toLocaleDateString("pt-BR")}</span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
 
-      <footer className="rodape">Feito para Igor Cruz · revise sempre antes de enviar</footer>
+      <footer className="rodape">
+        <Simbolo tamanho={14} titulo="" aria-hidden="true" />
+        <span>Espaço pessoal de Igor Cruz · revise sempre antes de enviar</span>
+      </footer>
     </main>
   );
 }
