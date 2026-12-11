@@ -1,12 +1,58 @@
 import { GoogleGenAI } from "@google/genai";
 import { montarSistema, ESQUEMA } from "@/lib/prompt";
 import { CURRICULOS } from "@/lib/curriculos";
+import { COOKIE_SESSAO, tokenValido } from "@/lib/sessao";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// Modelo gratuito do Gemini. Se der erro de limite, troque por "gemini-3.5-flash-lite" na variável GEMINI_MODEL.
+// Modelo principal do Gemini (plano gratuito) e modelos reserva, usados quando o principal está sobrecarregado.
 const MODELO = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const RESERVAS = (process.env.GEMINI_MODELOS_RESERVA ?? "gemini-3.6-flash,gemini-3.5-flash-lite")
+  .split(",")
+  .map((m) => m.trim())
+  .filter((m) => m && m !== MODELO);
+
+// Erros passageiros do lado do Google: vale tentar de novo ou trocar de modelo.
+function erroPassageiro(e) {
+  const status = e?.status;
+  const msg = String(e?.message || "");
+  return status === 503 || status === 500 || status === 504 || /UNAVAILABLE|high demand|overloaded|DEADLINE_EXCEEDED/i.test(msg);
+}
+function limiteAtingido(e) {
+  return e?.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(String(e?.message || ""));
+}
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Tenta o modelo principal 2 vezes (com uma pausa) e depois cada reserva uma vez,
+// sem passar do tempo máximo da função no Vercel.
+async function gerarComReserva(ai, pedido) {
+  const inicio = Date.now();
+  const tentativas = [MODELO, MODELO, ...RESERVAS];
+  let ultimoErro;
+  for (let i = 0; i < tentativas.length; i++) {
+    const modelo = tentativas[i];
+    if (i > 0 && Date.now() - inicio > 35_000) break;
+    try {
+      const resposta = await ai.models.generateContent({ ...pedido, model: modelo });
+      return { resposta, modelo };
+    } catch (e) {
+      ultimoErro = e;
+      const podeTrocar = erroPassageiro(e) || (limiteAtingido(e) && modelo !== MODELO) || e?.status === 404;
+      // Limite do plano grátis no modelo principal: pula direto para a reserva (tem cota separada).
+      if (limiteAtingido(e) && modelo === MODELO) {
+        const proxima = tentativas.findIndex((m, j) => j > i && m !== MODELO);
+        if (proxima === -1) throw e;
+        i = proxima - 1;
+        continue;
+      }
+      if (!podeTrocar) throw e;
+      console.warn(`Gemini: ${modelo} falhou (${e?.status || "?"}). Tentando de novo…`);
+      if (erroPassageiro(e) && i < tentativas.length - 1) await esperar(1500 + Math.random() * 1000);
+    }
+  }
+  throw ultimoErro;
+}
 const TIPOS_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
 
 export async function POST(req) {
@@ -14,10 +60,9 @@ export async function POST(req) {
     return Response.json({ erro: "GEMINI_API_KEY não configurada no servidor." }, { status: 500 });
   }
 
-  // Senha simples opcional para que só você use a página.
-  const senha = process.env.APP_PASSWORD;
-  if (senha && req.headers.get("x-app-password") !== senha) {
-    return Response.json({ erro: "Senha de acesso incorreta." }, { status: 401 });
+  // Só quem fez login (cookie de sessão) usa a API. O proxy.js já barra antes; aqui é a segunda trava.
+  if (!(await tokenValido(req.cookies.get(COOKIE_SESSAO)?.value))) {
+    return Response.json({ erro: "Sua sessão expirou. Entre de novo." }, { status: 401 });
   }
 
   let corpo;
@@ -53,8 +98,7 @@ export async function POST(req) {
 
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const resposta = await ai.models.generateContent({
-      model: MODELO,
+    const { resposta, modelo } = await gerarComReserva(ai, {
       contents: [{ role: "user", parts: partes }],
       config: {
         systemInstruction: montarSistema(),
@@ -85,7 +129,7 @@ export async function POST(req) {
       area,
       curriculo: { nome: CURRICULOS[area].nome, arquivo: CURRICULOS[area].arquivo },
       uso: {
-        modelo: MODELO,
+        modelo,
         tokens_entrada: uso.promptTokenCount ?? 0,
         tokens_saida: (uso.candidatesTokenCount ?? 0) + (uso.thoughtsTokenCount ?? 0),
       },
@@ -94,7 +138,9 @@ export async function POST(req) {
     console.error(e);
     const status = e?.status;
     let msg = e?.message || "Erro ao falar com a IA.";
-    if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+    if (erroPassageiro(e)) {
+      msg = "Os servidores do Gemini estão sobrecarregados agora (isso é do lado do Google e costuma passar em poucos minutos). Já tentei de novo e com outro modelo, sem sucesso. Espere um pouco e clique em Gerar candidatura outra vez.";
+    } else if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(msg)) {
       msg = "Limite do plano gratuito do Gemini atingido. Espere um minuto e tente de novo (ou volte amanhã, se for o limite diário).";
     } else if (status === 400 && /API key/i.test(msg)) {
       msg = "Chave do Gemini inválida. Confira a GEMINI_API_KEY.";

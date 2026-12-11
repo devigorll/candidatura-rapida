@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AlternarTema from "./componentes/AlternarTema";
 import { Logo, Simbolo } from "./componentes/Marca";
 import {
-  Alerta, Check, Copiar, Dica, Download, Email, Envio, Externo, Fechar, Imagem, Mensagem, Relogio,
+  Alerta, Check, Copiar, Dica, Download, Email, Envio, Externo, Fechar, Imagem, Mensagem, Relogio, Sair,
 } from "./componentes/Icones";
 
 const MAX_LADO = 1600;
@@ -45,11 +45,12 @@ function salvarLocal(chave, valor) {
   } catch {}
 }
 
-function BotaoCopiar({ texto, rotulo = "Copiar" }) {
+function BotaoCopiar({ texto, rotulo = "Copiar", desativado = false }) {
   const [ok, setOk] = useState(false);
   return (
     <button
       className="btn btn-sec"
+      disabled={desativado || !texto}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(texto);
@@ -61,6 +62,25 @@ function BotaoCopiar({ texto, rotulo = "Copiar" }) {
       {ok ? <Check tamanho={15} /> : <Copiar tamanho={15} />}
       {ok ? "Copiado" : rotulo}
     </button>
+  );
+}
+
+// "11996665500" -> "(11) 99666-5500". Se não reconhecer o formato, devolve como veio.
+function formatarTelefone(numero = "") {
+  const d = String(numero).replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return String(numero).trim();
+}
+
+// Uma linha com rótulo, valor e botão de copiar. Mostra "não encontrado" quando a vaga não traz o dado.
+function CampoContato({ rotulo, valor }) {
+  return (
+    <div className="contato">
+      <span className="contato-rotulo">{rotulo}</span>
+      <span className={`contato-valor ${valor ? "" : "vazio"}`}>{valor || "não encontrado na vaga"}</span>
+      <BotaoCopiar texto={valor} />
+    </div>
   );
 }
 
@@ -87,15 +107,14 @@ export default function Home() {
   const [erro, setErro] = useState("");
   const [res, setRes] = useState(null);
   const [historico, setHistorico] = useState([]);
-  const [senha, setSenha] = useState("");
-  const [pedirSenha, setPedirSenha] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [boasVindas, setBoasVindas] = useState(null);
   const inputArquivo = useRef(null);
 
   useEffect(() => {
     setHistorico(lerLocal("cr_historico", []));
-    setSenha(lerLocal("cr_senha", ""));
+    // A senha agora fica num login com cookie; apaga a cópia antiga salva no navegador.
+    try { localStorage.removeItem("cr_senha"); } catch {}
     // Calculado no navegador para usar o horário local do Igor.
     const agora = new Date();
     setBoasVindas({
@@ -144,17 +163,17 @@ export default function Home() {
     try {
       const r = await fetch("/api/analisar", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-app-password": senha },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           texto,
           forcarArea: area,
           imagens: imagens.map(({ tipo, base64 }) => ({ tipo, base64 })),
         }),
       });
-      const dados = await r.json();
+      const dados = await r.json().catch(() => ({}));
       if (r.status === 401) {
-        setPedirSenha(true);
-        throw new Error(dados.erro);
+        window.location.href = "/login";
+        return;
       }
       if (!r.ok) throw new Error(dados.erro || "Erro inesperado.");
       setRes(dados);
@@ -167,6 +186,11 @@ export default function Home() {
     } finally {
       setCarregando(false);
     }
+  }
+
+  async function sair() {
+    try { await fetch("/api/sair", { method: "POST" }); } catch {}
+    window.location.href = "/login";
   }
 
   function limpar() {
@@ -191,7 +215,12 @@ export default function Home() {
     <main className="container">
       <nav className="barra">
         <Logo />
-        <AlternarTema />
+        <div className="barra-acoes">
+          <AlternarTema />
+          <button className="btn-icone" onClick={sair} aria-label="Sair" title="Sair">
+            <Sair tamanho={17} />
+          </button>
+        </div>
       </nav>
 
       <header className={`boas-vindas ${boasVindas ? "pronto" : ""}`}>
@@ -304,20 +333,6 @@ export default function Home() {
           </div>
         </div>
 
-        {pedirSenha && (
-          <div className="senha">
-            <input
-              type="password"
-              placeholder="Senha de acesso"
-              aria-label="Senha de acesso"
-              value={senha}
-              onChange={(e) => {
-                setSenha(e.target.value);
-                salvarLocal("cr_senha", e.target.value);
-              }}
-            />
-          </div>
-        )}
         {erro && (
           <p className="erro" role="alert">
             <Alerta tamanho={16} />
@@ -375,7 +390,7 @@ export default function Home() {
                 <p>
                   {[
                     c?.recrutador && <strong key="r">{c.recrutador}</strong>,
-                    c?.whatsapp && <span key="w">WhatsApp {c.whatsapp}</span>,
+                    c?.whatsapp && <span key="w">WhatsApp {formatarTelefone(c.whatsapp)}</span>,
                     c?.email && <span key="e">{c.email}</span>,
                     c?.link && (
                       <a key="l" href={c.link} target="_blank" rel="noreferrer">link da vaga</a>
@@ -402,6 +417,9 @@ export default function Home() {
                 </a>
               </div>
             </div>
+            <div className="contatos">
+              <CampoContato rotulo="Número" valor={c?.whatsapp ? formatarTelefone(c.whatsapp) : ""} />
+            </div>
             <pre className="texto">{res.mensagem_whatsapp}</pre>
           </section>
 
@@ -409,16 +427,16 @@ export default function Home() {
             <div className="card-topo">
               <h3><Email tamanho={16} /> E-mail</h3>
               <div className="acoes">
-                <BotaoCopiar texto={res.email_assunto} rotulo="Copiar assunto" />
                 <BotaoCopiar texto={res.email_corpo} rotulo="Copiar texto" />
                 <a className="btn btn-pri" href={linkEmail}>
                   <Externo tamanho={15} /> Abrir no e-mail
                 </a>
               </div>
             </div>
-            <p className="assunto">
-              <span>Assunto:</span> {res.email_assunto}
-            </p>
+            <div className="contatos">
+              <CampoContato rotulo="Para" valor={c?.email || ""} />
+              <CampoContato rotulo="Assunto" valor={res.email_assunto} />
+            </div>
             <pre className="texto">{res.email_corpo}</pre>
           </section>
 

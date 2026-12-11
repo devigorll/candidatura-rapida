@@ -136,13 +136,13 @@ h3 svg { color: var(--sub); flex: none; }
 
 .rotulo { display: block; font-weight: 600; margin-bottom: 8px; font-size: 0.9rem; }
 
-textarea, .senha input {
+textarea, .campo {
   width: 100%; background: var(--superficie-2); color: var(--texto); border: 1px solid var(--borda);
   border-radius: var(--raio-sm); padding: 12px 14px; font: inherit; resize: vertical; outline: none;
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
-textarea::placeholder, .senha input::placeholder { color: var(--suave); }
-textarea:focus, .senha input:focus {
+textarea::placeholder, .campo::placeholder { color: var(--suave); }
+textarea:focus, .campo:focus {
   border-color: var(--texto); background: var(--superficie); box-shadow: 0 0 0 4px var(--foco);
 }
 
@@ -199,7 +199,27 @@ kbd {
 .btn-whats { background: var(--superficie); border-color: var(--texto); color: var(--texto); }
 .btn-whats:hover { background: var(--pri); color: var(--pri-texto); }
 
-.senha { margin-top: 12px; }
+/* ---------- Login ---------- */
+.login-card { max-width: 420px; margin: 8vh auto 0; }
+.login-card h1 { font-size: 1.6rem; display: flex; align-items: center; gap: 10px; }
+.login-card .sub { margin: 8px 0 20px; }
+.login-botao { width: 100%; justify-content: center; margin-top: 14px; padding: 11px 14px; }
+.barra-acoes { display: flex; gap: 8px; align-items: center; }
+
+/* ---------- Contatos de envio (número, e-mail, assunto) ---------- */
+.contatos { display: grid; gap: 8px; margin-bottom: 14px; }
+.contato {
+  display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 10px;
+  background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio-sm); padding: 8px 8px 8px 14px;
+}
+.contato-rotulo { color: var(--suave); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.contato-valor { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.contato-valor.vazio { color: var(--suave); font-weight: 400; font-style: italic; }
+.contato .btn { padding: 7px 11px; }
+@media (max-width: 560px) {
+  .contato { grid-template-columns: 1fr auto; }
+  .contato-rotulo { grid-column: 1 / -1; }
+}
 .erro {
   display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 10px 12px;
   border: 1px solid var(--borda-forte); border-left: 3px solid var(--texto); border-radius: 8px;
