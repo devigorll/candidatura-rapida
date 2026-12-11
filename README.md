@@ -51,7 +51,13 @@ git push -u origin main
    - `GEMINI_API_KEY` = sua chave do AI Studio
    - `GEMINI_MODEL` = `gemini-3.8-flash`
    - `APP_PASSWORD` = uma senha que você inventa (assim só você usa a página e a sua cota grátis)
-3. Clique em **Deploy**. Na primeira vez que usar, a página vai pedir a senha.
+   - `GEMINI_MODELOS_RESERVA` (opcional) = modelos usados se o principal estiver sobrecarregado,
+     separados por vírgula. Padrão: `gemini-3.6-flash,gemini-3.5-flash-lite`
+3. Clique em **Deploy**. Na primeira vez, a página abre a tela de **login**: digite a senha uma vez e o
+   aparelho fica conectado por 90 dias (cookie seguro). O botão de sair fica no canto de cima.
+   Trocar a `APP_PASSWORD` no Vercel desconecta todos os aparelhos.
+
+> O repositório pode ser **privado**: o Vercel continua tendo acesso pelo app do GitHub que você autorizou.
 
 ## Como usar
 
@@ -59,6 +65,8 @@ git push -u origin main
    (também dá para copiar a imagem e colar com Ctrl+V).
 2. Deixe em **Automático** (a IA escolhe o currículo) ou force **TI / Dados** ou **Administrativo**.
 3. Clique em **Gerar candidatura**, revise o texto e use os botões para copiar, abrir no WhatsApp ou no e-mail.
+   O **número** do WhatsApp, o **e-mail de destino** e o **assunto** aparecem em campos separados, cada um
+   com seu botão de copiar ("não encontrado na vaga" quando a vaga não traz o dado).
 4. Baixe o PDF do currículo indicado e anexe.
 
 > Revise sempre antes de enviar. A IA foi instruída a não inventar experiências, mas a última palavra é sua.
@@ -75,5 +83,7 @@ git push -u origin main
 - **Limite:** o plano grátis aceita poucos pedidos por minuto e por dia (os números exatos aparecem em
   https://aistudio.google.com, em *Rate limit*). Para analisar vagas uma de cada vez, sobra.
   Se aparecer "limite atingido", espere um minuto ou troque `GEMINI_MODEL` para `gemini-3.5-flash-lite`.
+- **Gemini sobrecarregado (erro 503 "high demand"):** é instabilidade do Google, não da página. A página já
+  tenta de novo sozinha e, se continuar, usa um modelo reserva. Se mesmo assim falhar, espere alguns minutos.
 - **Privacidade:** no plano gratuito o Google pode usar o que você envia (vaga + currículo) para melhorar os produtos dele.
 - Cada vaga usa uns 5 a 7 mil tokens; o consumo de cada análise aparece no fim da página.
